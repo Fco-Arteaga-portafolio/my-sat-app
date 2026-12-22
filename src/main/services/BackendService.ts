@@ -4,9 +4,9 @@ import axios, { AxiosError } from 'axios'
  * Cliente HTTP del backend de IFRAT (Emite, ifrat.ar-sa.com.mx).
  *
  * CONTRATO (según el modelo del backend, Oct 2026):
- * - Envelope de respuestas: Result<T> -> { succeeded, data, message, statusCode }
- *   (camelCase). http() lo desenrolla: devuelve `data` cuando succeeded, y lanza
- *   Error(message) si no.
+ * - Envelope de respuestas: Result<T> -> { isSuccess, value, errorMessage }
+ *   (camelCase). http() lo desenrolla: devuelve `value` cuando isSuccess, y lanza
+ *   Error(errorMessage) si no.
  * - Identificador de máquina: campo `macAddress`. El escritorio envía el hash
  *   estable de node-machine-id (el backend lo normaliza a mayúsculas y no
  *   valida formato MAC).
@@ -184,10 +184,9 @@ export interface TicketSoporte {
 
 /** Sobre Result<T> que devuelve el backend (propiedades en camelCase). */
 interface EnvelopeResultado<T> {
-  succeeded?: boolean
-  data?: T
-  message?: string
-  statusCode?: number
+  isSuccess?: boolean
+  value?: T
+  errorMessage?: string
 }
 
 interface RequestOptions {
@@ -217,10 +216,10 @@ export class BackendService {
       // El backend envuelve todo en Result<T>. Si la respuesta no trae el
       // sobre (endpoint que aún devuelve el objeto crudo), se pasa tal cual.
       const body = respuesta.data as unknown
-      if (body !== null && typeof body === 'object' && 'succeeded' in body) {
+      if (body !== null && typeof body === 'object' && 'isSuccess' in body) {
         const sobre = body as EnvelopeResultado<T>
-        if (sobre.succeeded) return sobre.data as T
-        throw new Error(sobre.message || 'El servidor respondió con un error')
+        if (sobre.isSuccess) return sobre.value as T
+        throw new Error(sobre.errorMessage || 'El servidor respondió con un error')
       }
 
       return body as T
@@ -230,8 +229,8 @@ export class BackendService {
       let mensaje = axiosError.message || 'Error de conexión con el servidor de IFRAT'
       if (body !== null && typeof body === 'object') {
         const sobre = body as EnvelopeResultado<unknown>
-        if (typeof sobre.message === 'string' && sobre.message.trim()) {
-          mensaje = sobre.message
+        if (typeof sobre.errorMessage === 'string' && sobre.errorMessage.trim()) {
+          mensaje = sobre.errorMessage
         } else if ('error' in body) {
           const detalle = (body as { error: unknown }).error
           if (typeof detalle === 'string' && detalle.trim()) mensaje = detalle
